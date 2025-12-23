@@ -1,0 +1,13 @@
+[project]
+name = "roblox-account-connector"
+version = "0.1.0"
+description = "Connect your Roblox account to your project via .ROBLOSECURITY cookies"
+authors = ["Your Name <you@example.com>"]
+requires-python = ">=3.11"
+dependencies = [
+    "flask>=3.0.0",
+    "requests>=2.31.0",
+]
+
+[tool.uv]
+managed = true

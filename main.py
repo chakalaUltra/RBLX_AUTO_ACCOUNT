@@ -1,0 +1,161 @@
+from flask import Flask, request, jsonify, session
+from functools import wraps
+import requests
+import os
+from datetime import timedelta
+
+app = Flask(__name__)
+app.secret_key = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
+app.config['SESSION_COOKIE_SECURE'] = True
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=7)
+
+ROBLOX_API_URL = 'https://users.roblox.com/v1/users/authenticated'
+
+
+class RobloxAuthManager:
+    @staticmethod
+    def verify_roblox_cookie(cookie_value):
+        """Verify Roblox .ROBLOSECURITY cookie and get user info"""
+        try:
+            headers = {
+                'Cookie': f'.ROBLOSECURITY={cookie_value}',
+                'User-Agent': 'Mozilla/5.0'
+            }
+            response = requests.get(ROBLOX_API_URL, headers=headers, timeout=5)
+            
+            if response.status_code == 200:
+                user_data = response.json()
+                return True, user_data
+            else:
+                return False, {'error': 'Invalid or expired cookie'}
+        except Exception as e:
+            return False, {'error': str(e)}
+
+    @staticmethod
+    def get_user_info(user_id):
+        """Get Roblox user info by ID"""
+        try:
+            url = f'https://users.roblox.com/v1/users/{user_id}'
+            response = requests.get(url, timeout=5)
+            if response.status_code == 200:
+                return response.json()
+            return None
+        except Exception as e:
+            return None
+
+
+def require_roblox_auth(f):
+    """Decorator to require Roblox authentication"""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'roblox_user' not in session:
+            return jsonify({'error': 'Not authenticated'}), 401
+        return f(*args, **kwargs)
+    return decorated_function
+
+
+@app.route('/')
+def home():
+    """Home page - check if user is authenticated"""
+    is_authenticated = 'roblox_user' in session
+    return jsonify({
+        'message': 'Roblox Account Connection API',
+        'authenticated': is_authenticated,
+        'user': session.get('roblox_user') if is_authenticated else None,
+        'endpoints': {
+            'POST /connect': 'Connect your Roblox account via cookie',
+            'GET /user': 'Get your authenticated user info',
+            'POST /disconnect': 'Disconnect your Roblox account'
+        }
+    })
+
+
+@app.route('/connect', methods=['POST'])
+def connect_roblox():
+    """Connect Roblox account using .ROBLOSECURITY cookie"""
+    data = request.get_json()
+    
+    if not data or 'cookie' not in data:
+        return jsonify({'error': 'Missing .ROBLOSECURITY cookie in request body'}), 400
+    
+    cookie_value = data.get('cookie', '').strip()
+    
+    if not cookie_value:
+        return jsonify({'error': 'Cookie value cannot be empty'}), 400
+    
+    # Verify the cookie with Roblox
+    is_valid, user_data = RobloxAuthManager.verify_roblox_cookie(cookie_value)
+    
+    if not is_valid:
+        return jsonify({'error': 'Invalid or expired Roblox cookie', 'details': user_data}), 401
+    
+    # Store user info in session
+    session.permanent = True
+    session['roblox_user'] = {
+        'id': user_data.get('id'),
+        'username': user_data.get('name'),
+        'display_name': user_data.get('displayName'),
+        'cookie_hash': hash(cookie_value)  # Don't store actual cookie
+    }
+    
+    return jsonify({
+        'success': True,
+        'message': 'Successfully connected to Roblox account',
+        'user': session['roblox_user']
+    }), 200
+
+
+@app.route('/user', methods=['GET'])
+@require_roblox_auth
+def get_user():
+    """Get authenticated user's info"""
+    user = session.get('roblox_user')
+    if not user:
+        return jsonify({'error': 'User session not found'}), 401
+    user_info = RobloxAuthManager.get_user_info(user['id'])
+    
+    if user_info:
+        return jsonify({
+            'session_user': user,
+            'detailed_info': user_info
+        }), 200
+    else:
+        return jsonify({'error': 'Could not fetch user details'}), 500
+
+
+@app.route('/disconnect', methods=['POST'])
+@require_roblox_auth
+def disconnect_roblox():
+    """Disconnect Roblox account"""
+    session.clear()
+    return jsonify({'success': True, 'message': 'Disconnected from Roblox'}), 200
+
+
+@app.route('/status', methods=['GET'])
+def check_status():
+    """Check authentication status"""
+    if 'roblox_user' in session:
+        return jsonify({
+            'authenticated': True,
+            'user': session['roblox_user']
+        }), 200
+    else:
+        return jsonify({
+            'authenticated': False,
+            'message': 'No active Roblox connection'
+        }), 200
+
+
+@app.errorhandler(404)
+def not_found(e):
+    return jsonify({'error': 'Endpoint not found'}), 404
+
+
+@app.errorhandler(500)
+def server_error(e):
+    return jsonify({'error': 'Internal server error'}), 500
+
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=False)
