@@ -8,17 +8,32 @@ import json
 from urllib.parse import urlparse, parse_qs
 
 try:
-    from config import ROBLOX_COOKIE, DEFAULT_GAME_LINK, PRIVATE_SERVER_LINK
+    from config import ROBLOX_COOKIE, DEFAULT_GAME_LINK, PRIVATE_SERVER_LINK, AUTO_JOIN_ON_STARTUP, KEEP_ALIVE_INTERVAL
 except ImportError:
     ROBLOX_COOKIE = ""
     DEFAULT_GAME_LINK = ""
     PRIVATE_SERVER_LINK = ""
+    AUTO_JOIN_ON_STARTUP = False
+    KEEP_ALIVE_INTERVAL = 120
+
+import threading
+import time
 
 app = Flask(__name__, template_folder='templates')
 app.secret_key = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
 app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=7)
+
+# Global state
+server_join_status = {
+    'authenticated': False,
+    'username': None,
+    'in_server': False,
+    'server_link': None,
+    'last_update': None,
+    'status_message': 'Initializing...'
+}
 
 ROBLOX_API_URL = 'https://users.roblox.com/v1/users/authenticated'
 
@@ -171,6 +186,8 @@ def home():
                     'display_name': user_data.get('displayName'),
                     'cookie': ROBLOX_COOKIE
                 }
+                server_join_status['authenticated'] = True
+                server_join_status['username'] = user_data.get('name')
     
     return render_template('index.html')
 
@@ -302,13 +319,21 @@ def check_status():
     if 'roblox_user' in session:
         return jsonify({
             'authenticated': True,
-            'user': session['roblox_user']
+            'user': session['roblox_user'],
+            'server_status': server_join_status
         }), 200
     else:
         return jsonify({
             'authenticated': False,
-            'message': 'No active Roblox connection'
+            'message': 'No active Roblox connection',
+            'server_status': server_join_status
         }), 200
+
+
+@app.route('/server-status', methods=['GET'])
+def get_server_status():
+    """Get detailed server join status"""
+    return jsonify(server_join_status), 200
 
 
 @app.errorhandler(404)
