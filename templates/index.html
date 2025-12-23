@@ -253,13 +253,16 @@
         <div id="joinForm">
             <form onsubmit="joinGame(event)">
                 <div class="form-group">
-                    <label for="gameLink">Roblox Game Link</label>
+                    <label for="gameLink">Game or Private Server Link</label>
                     <input 
                         type="text" 
                         id="gameLink" 
-                        placeholder="https://www.roblox.com/games/123456789" 
+                        placeholder="https://www.roblox.com/games/123456789 or share?code=..." 
                         required
                     >
+                    <small style="color: #999; margin-top: 5px; display: block; font-size: 12px;">
+                        Supports regular games and private server links
+                    </small>
                 </div>
                 
                 <div class="button-group">
@@ -271,9 +274,12 @@
         
         <div class="info-box">
             <strong>📝 How to use:</strong><br>
-            1. Paste your Roblox game link above<br>
+            1. Paste your game link or private server link above<br>
             2. Click "Join Game"<br>
-            3. You'll be redirected to join the server
+            3. You'll be redirected to join the server<br><br>
+            <strong>💡 Supported Links:</strong><br>
+            • Regular games: https://www.roblox.com/games/123456789<br>
+            • Private servers: https://www.roblox.com/share?code=...
         </div>
     </div>
 

@@ -8,10 +8,11 @@ import json
 from urllib.parse import urlparse, parse_qs
 
 try:
-    from config import ROBLOX_COOKIE, DEFAULT_GAME_LINK
+    from config import ROBLOX_COOKIE, DEFAULT_GAME_LINK, PRIVATE_SERVER_LINK
 except ImportError:
     ROBLOX_COOKIE = ""
     DEFAULT_GAME_LINK = ""
+    PRIVATE_SERVER_LINK = ""
 
 app = Flask(__name__, template_folder='templates')
 app.secret_key = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
@@ -74,6 +75,23 @@ class RobloxAuthManager:
             return None
         except Exception as e:
             return None
+    
+    @staticmethod
+    def extract_share_code(private_server_link):
+        """Extract share code from private server link"""
+        try:
+            # Format: https://www.roblox.com/share?code=XXXXX&type=Server
+            match = re.search(r'code=([a-f0-9]+)', private_server_link)
+            if match:
+                return match.group(1)
+            return None
+        except Exception as e:
+            return None
+    
+    @staticmethod
+    def is_private_server_link(link):
+        """Check if link is a private server link"""
+        return 'roblox.com/share' in link and 'code=' in link
 
     @staticmethod
     def join_game(cookie_value, game_id):
@@ -213,7 +231,7 @@ def get_user():
 @app.route('/join', methods=['POST'])
 @require_roblox_auth
 def join_game():
-    """Automatically join a Roblox game server"""
+    """Automatically join a Roblox game server or private server"""
     data = request.get_json()
     
     if not data or 'game_link' not in data:
@@ -221,7 +239,7 @@ def join_game():
             'error': 'Missing game_link in request body',
             'example': {
                 'game_link': 'https://www.roblox.com/games/123456789',
-                'or_game_id': '123456789'
+                'or_private_server': 'https://www.roblox.com/share?code=abc123&type=Server'
             }
         }), 400
     
@@ -230,16 +248,34 @@ def join_game():
     if not game_link:
         return jsonify({'error': 'Game link cannot be empty'}), 400
     
-    # Extract game ID from link
-    game_id = RobloxAuthManager.extract_game_id(game_link)
-    
-    if not game_id:
-        return jsonify({'error': 'Invalid game link format. Expected: https://www.roblox.com/games/GAMEID'}), 400
-    
     # Get the stored cookie
     user = session.get('roblox_user')
     if not user or 'cookie' not in user:
         return jsonify({'error': 'User session not found or cookie missing'}), 401
+    
+    # Check if it's a private server link
+    if RobloxAuthManager.is_private_server_link(game_link):
+        share_code = RobloxAuthManager.extract_share_code(game_link)
+        if not share_code:
+            return jsonify({'error': 'Invalid private server link. Could not extract share code.'}), 400
+        
+        return jsonify({
+            'user_id': user['id'],
+            'username': user['username'],
+            'game_info': {
+                'type': 'private_server',
+                'share_code': share_code,
+                'join_url': game_link,
+                'message': 'Private server link detected. Redirecting...'
+            },
+            'join_instructions': 'Joining private server...'
+        }), 200
+    
+    # Regular game link
+    game_id = RobloxAuthManager.extract_game_id(game_link)
+    
+    if not game_id:
+        return jsonify({'error': 'Invalid game link format. Expected: https://www.roblox.com/games/GAMEID or private server link'}), 400
     
     # Try to join the game
     is_success, join_info = RobloxAuthManager.join_game(user['cookie'], game_id)
