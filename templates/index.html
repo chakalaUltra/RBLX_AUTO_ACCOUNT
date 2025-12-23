@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Roblox Auto Join</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 500px;
+            width: 100%;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            text-align: center;
+            font-size: 28px;
+        }
+        
+        .subtitle {
+            text-align: center;
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        
+        .status {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 10px;
+            margin-bottom: 25px;
+            border-left: 4px solid #667eea;
+        }
+        
+        .status-label {
+            font-weight: 600;
+            color: #333;
+            margin-bottom: 8px;
+        }
+        
+        .status-value {
+            color: #666;
+            font-size: 14px;
+        }
+        
+        .status.connected {
+            border-left-color: #4caf50;
+            background: #f1f8f4;
+        }
+        
+        .status.error {
+            border-left-color: #f44336;
+            background: #fdeaea;
+        }
+        
+        .status.error .status-value {
+            color: #d32f2f;
+        }
+        
+        .status.connected .status-value {
+            color: #2e7d32;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+            font-size: 14px;
+        }
+        
+        input[type="text"] {
+            width: 100%;
+            padding: 12px 15px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+            font-family: monospace;
+        }
+        
+        input[type="text"]:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .button-group {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+        
+        button {
+            padding: 12px 20px;
+            border: none;
+            border-radius: 8px;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .btn-primary {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            grid-column: 1 / 3;
+        }
+        
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
+        }
+        
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+        
+        .btn-secondary {
+            background: #f5f5f5;
+            color: #333;
+            border: 2px solid #e0e0e0;
+        }
+        
+        .btn-secondary:hover {
+            background: #eeeeee;
+            border-color: #d0d0d0;
+        }
+        
+        .btn-danger {
+            background: #f44336;
+            color: white;
+        }
+        
+        .btn-danger:hover {
+            background: #d32f2f;
+            transform: translateY(-2px);
+        }
+        
+        .message {
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            display: none;
+        }
+        
+        .message.success {
+            background: #e8f5e9;
+            color: #2e7d32;
+            border: 1px solid #4caf50;
+        }
+        
+        .message.error {
+            background: #ffebee;
+            color: #c62828;
+            border: 1px solid #f44336;
+        }
+        
+        .message.info {
+            background: #e3f2fd;
+            color: #1565c0;
+            border: 1px solid #2196f3;
+        }
+        
+        .message.show {
+            display: block;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            margin: 20px 0;
+        }
+        
+        .loading.show {
+            display: block;
+        }
+        
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #667eea;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .info-box {
+            background: #f5f5f5;
+            padding: 15px;
+            border-radius: 8px;
+            margin-top: 20px;
+            font-size: 12px;
+            color: #666;
+            line-height: 1.6;
+        }
+        
+        .info-box strong {
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎮 Roblox Auto Join</h1>
+        <p class="subtitle">Automatically join Roblox games</p>
+        
+        <div id="statusContainer" class="status">
+            <div class="status-label">Status</div>
+            <div class="status-value">Checking...</div>
+        </div>
+        
+        <div id="message" class="message"></div>
+        
+        <div id="loading" class="loading">
+            <div class="spinner"></div>
+            <p style="margin-top: 10px; color: #667eea;">Joining game...</p>
+        </div>
+        
+        <div id="joinForm">
+            <form onsubmit="joinGame(event)">
+                <div class="form-group">
+                    <label for="gameLink">Roblox Game Link</label>
+                    <input 
+                        type="text" 
+                        id="gameLink" 
+                        placeholder="https://www.roblox.com/games/123456789" 
+                        required
+                    >
+                </div>
+                
+                <div class="button-group">
+                    <button type="submit" class="btn-primary">Join Game</button>
+                    <button type="button" class="btn-secondary" onclick="checkStatus()">Refresh</button>
+                </div>
+            </form>
+        </div>
+        
+        <div class="info-box">
+            <strong>📝 How to use:</strong><br>
+            1. Paste your Roblox game link above<br>
+            2. Click "Join Game"<br>
+            3. You'll be redirected to join the server
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:5000';
+        
+        function showMessage(text, type = 'info') {
+            const messageEl = document.getElementById('message');
+            messageEl.textContent = text;
+            messageEl.className = `message ${type} show`;
+            setTimeout(() => messageEl.classList.remove('show'), 5000);
+        }
+        
+        function setLoading(show) {
+            document.getElementById('loading').classList.toggle('show', show);
+        }
+        
+        async function checkStatus() {
+            try {
+                const response = await fetch(`${API_URL}/status`);
+                const data = await response.json();
+                
+                const statusContainer = document.getElementById('statusContainer');
+                const statusValue = statusContainer.querySelector('.status-value');
+                
+                if (data.authenticated) {
+                    statusContainer.classList.add('connected');
+                    statusContainer.classList.remove('error');
+                    statusValue.innerHTML = `✅ Connected as <strong>${data.user.username}</strong>`;
+                    document.getElementById('joinForm').style.display = 'block';
+                } else {
+                    statusContainer.classList.remove('connected');
+                    statusContainer.classList.add('error');
+                    statusValue.innerHTML = '❌ Not connected. Check your cookie in config.py';
+                    document.getElementById('joinForm').style.display = 'none';
+                }
+            } catch (error) {
+                document.getElementById('statusContainer').classList.add('error');
+                document.getElementById('statusContainer').querySelector('.status-value').innerHTML = '⚠️ Error checking status';
+                console.error('Status check error:', error);
+            }
+        }
+        
+        async function joinGame(event) {
+            event.preventDefault();
+            
+            const gameLink = document.getElementById('gameLink').value.trim();
+            if (!gameLink) {
+                showMessage('Please enter a game link', 'error');
+                return;
+            }
+            
+            setLoading(true);
+            
+            try {
+                const response = await fetch(`${API_URL}/join`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ game_link: gameLink })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok && data.game_info) {
+                    const gameName = data.game_info.game_name || 'Game';
+                    showMessage(`✅ Found "${gameName}"! Joining...`, 'success');
+                    
+                    // Redirect after a short delay
+                    setTimeout(() => {
+                        window.location.href = data.game_info.join_url || gameLink;
+                    }, 1500);
+                } else {
+                    showMessage(`❌ ${data.error || 'Failed to join game'}`, 'error');
+                }
+            } catch (error) {
+                showMessage('❌ Network error. Make sure the server is running.', 'error');
+                console.error('Join error:', error);
+            } finally {
+                setLoading(false);
+            }
+        }
+        
+        // Check status on page load
+        window.addEventListener('load', checkStatus);
+    </script>
+</body>
+</html>

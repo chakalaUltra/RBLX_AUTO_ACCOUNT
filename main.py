@@ -1,4 +1,4 @@
-from flask import Flask, request, jsonify, session
+from flask import Flask, request, jsonify, session, render_template
 from functools import wraps
 import requests
 import os
@@ -7,7 +7,13 @@ import re
 import json
 from urllib.parse import urlparse, parse_qs
 
-app = Flask(__name__)
+try:
+    from config import ROBLOX_COOKIE, DEFAULT_GAME_LINK
+except ImportError:
+    ROBLOX_COOKIE = ""
+    DEFAULT_GAME_LINK = ""
+
+app = Flask(__name__, template_folder='templates')
 app.secret_key = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
 app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
@@ -134,20 +140,21 @@ def require_roblox_auth(f):
 
 @app.route('/')
 def home():
-    """Home page - check if user is authenticated"""
-    is_authenticated = 'roblox_user' in session
-    return jsonify({
-        'message': 'Roblox Account Connection API',
-        'authenticated': is_authenticated,
-        'user': session.get('roblox_user') if is_authenticated else None,
-        'endpoints': {
-            'POST /connect': 'Connect your Roblox account via cookie',
-            'POST /join': 'Automatically join a Roblox game server',
-            'GET /user': 'Get your authenticated user info',
-            'GET /status': 'Check authentication status',
-            'POST /disconnect': 'Disconnect your Roblox account'
-        }
-    })
+    """Home page - web UI for auto joining"""
+    # Auto-authenticate if cookie is hardcoded
+    if ROBLOX_COOKIE and ROBLOX_COOKIE != "YOUR_ROBLOSECURITY_COOKIE_HERE":
+        if 'roblox_user' not in session:
+            is_valid, user_data = RobloxAuthManager.verify_roblox_cookie(ROBLOX_COOKIE)
+            if is_valid:
+                session.permanent = True
+                session['roblox_user'] = {
+                    'id': user_data.get('id'),
+                    'username': user_data.get('name'),
+                    'display_name': user_data.get('displayName'),
+                    'cookie': ROBLOX_COOKIE
+                }
+    
+    return render_template('index.html')
 
 
 @app.route('/connect', methods=['POST'])
