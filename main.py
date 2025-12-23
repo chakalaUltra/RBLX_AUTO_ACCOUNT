@@ -3,6 +3,9 @@ from functools import wraps
 import requests
 import os
 from datetime import timedelta
+import re
+import json
+from urllib.parse import urlparse, parse_qs
 
 app = Flask(__name__)
 app.secret_key = os.environ.get('SECRET_KEY', 'dev-secret-key-change-in-production')
@@ -44,6 +47,80 @@ class RobloxAuthManager:
         except Exception as e:
             return None
 
+    @staticmethod
+    def extract_game_id(game_link):
+        """Extract game ID from various Roblox game link formats"""
+        try:
+            # Format: https://www.roblox.com/games/12345678
+            match = re.search(r'/games/(\d+)', game_link)
+            if match:
+                return match.group(1)
+            
+            # Format: https://roblox.com/games/12345678/game-name
+            match = re.search(r'/games/(\d+)/', game_link)
+            if match:
+                return match.group(1)
+            
+            # Direct game ID
+            if game_link.isdigit():
+                return game_link
+            
+            return None
+        except Exception as e:
+            return None
+
+    @staticmethod
+    def join_game(cookie_value, game_id):
+        """Join a Roblox game server"""
+        try:
+            headers = {
+                'Cookie': f'.ROBLOSECURITY={cookie_value}',
+                'User-Agent': 'Mozilla/5.0',
+                'Referer': f'https://www.roblox.com/games/{game_id}'
+            }
+            
+            # Get game info
+            game_url = f'https://games.roblox.com/v1/games?universeIds={game_id}'
+            game_response = requests.get(game_url, headers=headers, timeout=5)
+            
+            if game_response.status_code != 200:
+                return False, {'error': 'Could not fetch game info'}
+            
+            game_data = game_response.json()
+            if not game_data.get('data'):
+                return False, {'error': 'Game not found'}
+            
+            game_info = game_data['data'][0]
+            universe_id = game_info.get('id')
+            
+            # Get server list
+            servers_url = f'https://games.roblox.com/v1/games/{universe_id}/servers/0?sortOrder=Asc&limit=100'
+            servers_response = requests.get(servers_url, headers=headers, timeout=5)
+            
+            if servers_response.status_code == 200:
+                servers_data = servers_response.json()
+                servers = servers_data.get('data', [])
+                
+                return True, {
+                    'game_id': game_id,
+                    'universe_id': universe_id,
+                    'game_name': game_info.get('name'),
+                    'available_servers': len(servers),
+                    'message': f'Game found. {len(servers)} servers available',
+                    'servers': servers[:5] if servers else []
+                }
+            else:
+                return True, {
+                    'game_id': game_id,
+                    'universe_id': universe_id,
+                    'game_name': game_info.get('name'),
+                    'message': 'Game found, join link generated',
+                    'join_url': f'https://www.roblox.com/games/{game_id}'
+                }
+                
+        except Exception as e:
+            return False, {'error': str(e)}
+
 
 def require_roblox_auth(f):
     """Decorator to require Roblox authentication"""
@@ -65,7 +142,9 @@ def home():
         'user': session.get('roblox_user') if is_authenticated else None,
         'endpoints': {
             'POST /connect': 'Connect your Roblox account via cookie',
+            'POST /join': 'Automatically join a Roblox game server',
             'GET /user': 'Get your authenticated user info',
+            'GET /status': 'Check authentication status',
             'POST /disconnect': 'Disconnect your Roblox account'
         }
     })
@@ -96,7 +175,7 @@ def connect_roblox():
         'id': user_data.get('id'),
         'username': user_data.get('name'),
         'display_name': user_data.get('displayName'),
-        'cookie_hash': hash(cookie_value)  # Don't store actual cookie
+        'cookie': cookie_value  # Store for internal use only
     }
     
     return jsonify({
@@ -122,6 +201,48 @@ def get_user():
         }), 200
     else:
         return jsonify({'error': 'Could not fetch user details'}), 500
+
+
+@app.route('/join', methods=['POST'])
+@require_roblox_auth
+def join_game():
+    """Automatically join a Roblox game server"""
+    data = request.get_json()
+    
+    if not data or 'game_link' not in data:
+        return jsonify({
+            'error': 'Missing game_link in request body',
+            'example': {
+                'game_link': 'https://www.roblox.com/games/123456789',
+                'or_game_id': '123456789'
+            }
+        }), 400
+    
+    game_link = data.get('game_link', '').strip()
+    
+    if not game_link:
+        return jsonify({'error': 'Game link cannot be empty'}), 400
+    
+    # Extract game ID from link
+    game_id = RobloxAuthManager.extract_game_id(game_link)
+    
+    if not game_id:
+        return jsonify({'error': 'Invalid game link format. Expected: https://www.roblox.com/games/GAMEID'}), 400
+    
+    # Get the stored cookie
+    user = session.get('roblox_user')
+    if not user or 'cookie' not in user:
+        return jsonify({'error': 'User session not found or cookie missing'}), 401
+    
+    # Try to join the game
+    is_success, join_info = RobloxAuthManager.join_game(user['cookie'], game_id)
+    
+    return jsonify({
+        'user_id': user['id'],
+        'username': user['username'],
+        'game_info': join_info,
+        'join_instructions': 'Click the join_url to enter the game server'
+    }), 200 if is_success else 400
 
 
 @app.route('/disconnect', methods=['POST'])

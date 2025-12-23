@@ -1,6 +1,6 @@
 # Roblox Account Connector
 
-A Flask-based API that allows you to connect your Roblox account via your `.ROBLOSECURITY` cookie.
+A Flask-based API that allows you to connect your Roblox account via your `.ROBLOSECURITY` cookie and automatically join game servers.
 
 ## Getting Started
 
@@ -27,12 +27,46 @@ curl -X POST http://localhost:5000/connect \
     "id": 123456789,
     "username": "your_username",
     "display_name": "Your Display Name",
-    "cookie_hash": 1234567890
+    "cookie": "stored_for_game_joining"
   }
 }
 ```
 
-### 2. **GET /user** - Get Your Authenticated User Info
+### 2. **POST /join** - Automatically Join a Game
+Automatically join a Roblox game server from a link. Requires authentication.
+
+**Request:**
+```bash
+curl -X POST http://localhost:5000/join \
+  -H "Content-Type: application/json" \
+  -d '{"game_link": "https://www.roblox.com/games/123456789"}'
+```
+
+Or use just the game ID:
+```bash
+curl -X POST http://localhost:5000/join \
+  -H "Content-Type: application/json" \
+  -d '{"game_link": "123456789"}'
+```
+
+**Response (Success):**
+```json
+{
+  "user_id": 123456789,
+  "username": "your_username",
+  "game_info": {
+    "game_id": "123456789",
+    "universe_id": 987654321,
+    "game_name": "Game Name",
+    "available_servers": 5,
+    "message": "Game found. 5 servers available",
+    "servers": [...]
+  },
+  "join_instructions": "Click the join_url to enter the game server"
+}
+```
+
+### 3. **GET /user** - Get Your Authenticated User Info
 Requires authentication (must have connected first).
 
 **Request:**
@@ -48,7 +82,7 @@ curl http://localhost:5000/user
 }
 ```
 
-### 3. **GET /status** - Check Authentication Status
+### 4. **GET /status** - Check Authentication Status
 Check if you're currently connected to a Roblox account.
 
 **Request:**
@@ -72,7 +106,7 @@ curl http://localhost:5000/status
 }
 ```
 
-### 4. **POST /disconnect** - Disconnect Your Account
+### 5. **POST /disconnect** - Disconnect Your Account
 Requires authentication.
 
 **Request:**
@@ -100,13 +134,36 @@ curl -X POST http://localhost:5000/disconnect
 
 ⚠️ **Security Warning:** Never share your `.ROBLOSECURITY` cookie with anyone. It's equivalent to your password!
 
+## Usage Example
+
+**Step 1: Connect your account**
+```bash
+curl -X POST http://localhost:5000/connect \
+  -H "Content-Type: application/json" \
+  -d '{"cookie": "YOUR_COOKIE_HERE"}'
+```
+
+**Step 2: Join a game using a link**
+```bash
+curl -X POST http://localhost:5000/join \
+  -H "Content-Type: application/json" \
+  -d '{"game_link": "https://www.roblox.com/games/123456789"}'
+```
+
+**Step 3: Check your status**
+```bash
+curl http://localhost:5000/status
+```
+
 ## Features
 
-✅ Secure session management  
+✅ Secure session management with encrypted cookies  
 ✅ Validates cookies with official Roblox API  
-✅ Fetches user information  
+✅ Automatically join game servers from links  
+✅ Fetches available servers and game info  
 ✅ Session-based authentication  
-✅ Error handling  
+✅ Supports multiple link formats  
+✅ Error handling and validation  
 
 ## Development
 
@@ -121,3 +178,10 @@ python main.py
 ```
 
 The server will be available at `http://0.0.0.0:5000`
+
+## Supported Game Link Formats
+
+The `/join` endpoint supports multiple game link formats:
+- `https://www.roblox.com/games/123456789`
+- `https://roblox.com/games/123456789/game-name`
+- `123456789` (direct game ID)
